@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Travel Itinerary Planner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lora:wght@700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(to right bottom, #fff5f7, #f3f4ff);
+        }
+        .font-display {
+            font-family: 'Lora', serif;
+        }
+        .gradient-text {
+            background: linear-gradient(to right, #ff8a8a, #a288e8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        #map {
+            height: 400px;
+            border-radius: 0.75rem;
+        }
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .card-enter {
+            animation: fadeIn 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .btn-primary {
+            @apply w-full text-white font-semibold py-3 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2 transition-all duration-300 ease-in-out shadow-lg;
+            background-image: linear-gradient(to right, #ff8a8a 0%, #a288e8 51%, #ff8a8a 100%);
+            background-size: 200% auto;
+        }
+        .btn-primary:hover {
+            background-position: right center;
+            transform: translateY(-2px);
+        }
+        .input-styled {
+            @apply w-full px-4 py-2.5 border border-gray-200 bg-white rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-pink-400 focus:border-pink-400 transition-all duration-200;
+        }
+        .city-suggestion-btn {
+            @apply bg-pink-50 text-pink-600 font-medium py-1 px-3 rounded-full text-sm hover:bg-pink-100 hover:shadow-md transition-all duration-200 cursor-pointer;
+        }
+        .card-shadow {
+            box-shadow: 0 10px 25px -5px rgba(255, 138, 138, 0.1), 0 8px 10px -6px rgba(162, 136, 232, 0.1);
+        }
+        .packing-item input:checked + label {
+            text-decoration: line-through;
+            color: #9ca3af;
+        }
+        .gtranslate_wrapper {
+            position: relative;
+            border-radius: 0.75rem;
+            z-index: 10;
+        }
+        #google_translate_element {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+        #google_translate_element select {
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+            border-radius: 0.75rem;
+            padding: 0.5rem 1rem;
+        }
+        .gtranslate_button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            padding: 0.5rem 1rem;
+            background-color: #fff;
+            border: 1px solid #e5e7eb;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+            font-family: 'Poppins', sans-serif;
+            color: #4b5563;
+            font-weight: 500;
+            pointer-events: none;
+        }
+        body > .skiptranslate { display: none !important; }
+        #goog-gt-tt { display: none !important; }
+    </style>
+</head>
+<body class="text-gray-700">
+
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-10">
+            <h1 class="text-5xl md:text-6xl font-bold text-gray-800 font-display gradient-text">Travel Planner</h1>
+            <p class="text-lg text-gray-500 mt-3">Your next adventure awaits.</p>
+            <div class="mt-6 w-full max-w-xs mx-auto gtranslate_wrapper">
+                <div class="gtranslate_button">Select Language</div>
+                <div id="google_translate_element"></div>
+            </div>
+        </header>
+
+        <div id="countdown-container" class="text-center mb-10 p-6 bg-white rounded-xl card-shadow hidden">
+            <h2 class="text-2xl font-semibold text-gray-700 font-display">Your next adventure begins in:</h2>
+            <p id="countdown-timer" class="text-4xl font-bold text-gray-800 mt-2 gradient-text"></p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-1 bg-white p-6 rounded-xl card-shadow h-fit">
+                <h2 class="text-3xl font-semibold mb-5 border-b pb-4 text-gray-800 font-display">Add a Trip</h2>
+                <div id="error-message" class="hidden bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded-lg relative mb-4" role="alert">
+                    <span class="block sm:inline"></span>
+                </div>
+                <form id="itinerary-form" class="space-y-4">
+                    <div>
+                        <label for="home-country" class="block text-sm font-medium text-gray-600 mb-1">Your Home Country</label>
+                        <input type="text" id="home-country" name="home-country" class="input-styled" placeholder="e.g., India" required>
+                    </div>
+                    <div>
+                        <label for="destination" class="block text-sm font-medium text-gray-600 mb-1">Destination (City or Country)</label>
+                        <input type="text" id="destination" name="destination" class="input-styled" placeholder="e.g., Rome or Italy" required>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="start-date" class="block text-sm font-medium text-gray-600 mb-1">Start Date</label>
+                            <input type="date" id="start-date" name="start-date" class="input-styled" required>
+                        </div>
+                        <div>
+                            <label for="end-date" class="block text-sm font-medium text-gray-600 mb-1">End Date</label>
+                            <input type="date" id="end-date" name="end-date" class="input-styled" required>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="activity" class="block text-sm font-medium text-gray-600 mb-1">Activity / Notes (Optional)</label>
+                        <textarea id="activity" name="activity" rows="3" class="input-styled" placeholder="Leave blank for an auto-generated plan"></textarea>
+                    </div>
+                    <button type="submit" class="btn-primary mt-2">Add to Itinerary</button>
+                </form>
+            </div>
+
+            <div class="lg:col-span-2">
+                <div class="flex justify-between items-center mb-5">
+                    <h2 class="text-3xl font-semibold text-gray-800 font-display">Your Itinerary</h2>
+                    <div class="flex space-x-2">
+                        <button id="clear-btn" class="bg-red-100 text-red-600 font-semibold py-2 px-4 rounded-lg hover:bg-red-200 border border-red-200 shadow-sm transition">Start New Plan</button>
+                        <button id="print-btn" class="bg-white text-gray-600 font-semibold py-2 px-4 rounded-lg hover:bg-gray-50 border border-gray-200 shadow-sm transition">Print</button>
+                    </div>
+                </div>
+                <div id="itinerary-list" class="space-y-6">
+                    <div class="text-center text-gray-500 bg-white p-10 rounded-xl card-shadow">
+                        <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        <h3 class="mt-2 text-lg font-medium text-gray-800 font-display">Itinerary is Empty</h3>
+                        <p class="mt-1 text-sm text-gray-500">Add a trip to get started!</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
+            <div class="bg-white p-6 rounded-xl card-shadow">
+                <h2 class="text-3xl font-semibold mb-4 border-b pb-4 text-gray-800 font-display">Budget Tracker</h2>
+                <div class="space-y-4">
+                    <div class="grid grid-cols-3 gap-4 text-center">
+                        <div>
+                            <label class="text-sm font-medium text-gray-500">Total Budget</label>
+                            <input type="number" id="total-budget" class="input-styled text-center mt-1" placeholder="e.g., 1000">
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Spent</p>
+                            <p id="amount-spent" class="text-2xl font-semibold text-red-500 mt-1">$0</p>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-500">Remaining</p>
+                            <p id="amount-remaining" class="text-2xl font-semibold text-green-500 mt-1">$0</p>
+                        </div>
+                    </div>
+                    <form id="expense-form" class="flex gap-4">
+                        <input type="text" id="expense-name" class="input-styled" placeholder="Expense Name (e.g., Flights)" required>
+                        <input type="number" id="expense-amount" class="input-styled w-1/3" placeholder="Amount" required>
+                        <button type="submit" class="p-3 bg-gray-200 rounded-lg hover:bg-gray-300">+</button>
+                    </form>
+                    <div id="expense-list" class="space-y-2 max-h-40 overflow-y-auto"></div>
+                </div>
+            </div>
+            <div class="bg-white p-6 rounded-xl card-shadow">
+                <h2 class="text-3xl font-semibold mb-4 border-b pb-4 text-gray-800 font-display">Packing List</h2>
+                <div id="packing-list" class="space-y-2 max-h-60 overflow-y-auto"></div>
+                <form id="packing-form" class="flex gap-4 mt-4">
+                    <input type="text" id="packing-item-name" class="input-styled" placeholder="Add new item..." required>
+                    <button type="submit" class="p-3 bg-gray-200 rounded-lg hover:bg-gray-300">+</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="mt-8 bg-white p-6 rounded-xl card-shadow">
+            <h2 class="text-3xl font-semibold mb-4 border-b pb-4 text-gray-800 font-display">Trip Map</h2>
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <script type="text/javascript" src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit"></script>
+    <script type="text/javascript">
+        function googleTranslateElementInit() {
+            new google.translate.TranslateElement({pageLanguage: 'en'}, 'google_translate_element');
+        }
+    </script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const itineraryForm = document.getElementById('itinerary-form');
+            const itineraryList = document.getElementById('itinerary-list');
+            const printBtn = document.getElementById('print-btn');
+            const clearBtn = document.getElementById('clear-btn');
+            const countdownContainer = document.getElementById('countdown-container');
+            const countdownTimer = document.getElementById('countdown-timer');
+            const errorMessageDiv = document.getElementById('error-message');
+            const totalBudgetInput = document.getElementById('total-budget');
+            const amountSpentEl = document.getElementById('amount-spent');
+            const amountRemainingEl = document.getElementById('amount-remaining');
+            const expenseForm = document.getElementById('expense-form');
+            const expenseListEl = document.getElementById('expense-list');
+            const packingListEl = document.getElementById('packing-list');
+            const packingForm = document.getElementById('packing-form');
+
+            let itineraryItems = [];
+            let expenses = [];
+            let packingList = [];
+            let map;
+            let mapLayers = [];
+            let homeCoords = null;
+
+            function showErrorMessage(message) {
+                errorMessageDiv.querySelector('span').textContent = message;
+                errorMessageDiv.classList.remove('hidden');
+                setTimeout(() => errorMessageDiv.classList.add('hidden'), 5000);
+            }
+
+            function initMap() {
+                map = L.map('map').setView([20, 0], 2);
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+                    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
+                    subdomains: 'abcd',
+                    maxZoom: 20
+                }).addTo(map);
+            }
+
+            function createCustomIcon(color, isHome = false) {
+                if (isHome) {
+                    return L.divIcon({
+                        html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#34495E" width="32px" height="32px"><path d="M0 0h24v24H0z" fill="none"/><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>`,
+                        className: 'custom-map-icon',
+                        iconSize: [32, 32],
+                        iconAnchor: [16, 32],
+                        popupAnchor: [0, -32]
+                    });
+                }
+                const iconHtml = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="30" height="30" style="filter: drop-shadow(0 2px 2px rgba(0,0,0,0.5));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z" fill="${color}"/></svg>`;
+                return L.divIcon({
+                    html: iconHtml,
+                    className: 'custom-map-icon',
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 30],
+                    popupAnchor: [0, -30]
+                });
+            }
+
+            async function getWeather(lat, lon, dateStr) {
+                try {
+                    const response = await fetch(`https://www.7timer.info/bin/api.pl?lon=${lon}&lat=${lat}&product=civillight&output=json`);
+                    if (!response.ok) return null;
+                    const data = await response.json();
+                    const targetDate = dateStr.replace(/-/g, '');
+                    return data.dataseries.find(d => d.date.toString() === targetDate);
+                } catch (error) { console.error('Error fetching weather:', error); return null; }
+            }
+            
+            function getWeatherIcon(weather) {
+                const type = weather.toLowerCase();
+                if (type.includes('clear') || type.includes('sunny')) return 'https://www.angulartraining.com/images/weather/sun.png';
+                if (type.includes('cloudy')) return 'https://www.angulartraining.com/images/weather/clouds.png';
+                if (type.includes('rain') || type.includes('shower')) return 'https://www.angulartraining.com/images/weather/rain.png';
+                if (type.includes('snow')) return 'https://www.angulartraining.com/images/weather/snow.png';
+                if (type.includes('storm')) return 'https://www.angulartraining.com/images/weather/storm.png';
+                return 'https://www.angulartraining.com/images/weather/sun.png';
+            }
+
+            async function renderItinerary() {
+                itineraryList.innerHTML = ''; 
+                if (itineraryItems.length === 0) {
+                    itineraryList.innerHTML = `<div class="text-center text-gray-500 bg-white p-10 rounded-xl card-shadow"><svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg><h3 class="mt-2 text-lg font-medium text-gray-800 font-display">Itinerary is Empty</h3><p class="mt-1 text-sm text-gray-500">Add a trip to get started!</p></div>`;
+                    countdownContainer.classList.add('hidden');
+                    if(window.countdownInterval) clearInterval(window.countdownInterval);
+                    updateMap();
+                    return;
+                }
+                itineraryItems.sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
+                for (const [index, item] of itineraryItems.entries()) {
+                    const weather = await getWeather(item.coords.lat, item.coords.lon, item.startDate);
+                    const weatherHTML = weather ? `<div class="flex items-center space-x-3"><img src="${getWeatherIcon(weather.weather)}" alt="${weather.weather}" class="w-10 h-10"><div><p class="font-semibold text-gray-800">${weather.temp2m.max}°C / ${weather.temp2m.min}°C</p><p class="text-sm capitalize text-gray-500">${weather.weather.replace(/([A-Z])/g, ' $1')}</p></div></div>` : '<p class="text-sm text-gray-500">Weather for start date not available.</p>';
+                    const startDateObj = new Date(item.startDate + 'T00:00:00');
+                    const endDateObj = new Date(item.endDate + 'T00:00:00');
+                    const dateDisplay = startDateObj.toDateString() === endDateObj.toDateString() ? startDateObj.toDateString() : `${startDateObj.toDateString()} - ${endDateObj.toDateString()}`;
+                    const itemElement = document.createElement('div');
+                    itemElement.className = 'bg-white rounded-xl card-shadow overflow-hidden card-enter';
+                    itemElement.innerHTML = `<div class="p-6"><div class="flex justify-between items-start"><h3 class="text-3xl font-bold text-gray-800 font-display">${item.destination}</h3><button data-index="${index}" class="remove-btn text-red-400 hover:text-red-600 font-semibold p-2 rounded-full hover:bg-red-100 transition">-</button></div><div class="mt-4 space-y-4"><div class="flex items-center text-gray-500"><svg class="w-5 h-5 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg><span>${dateDisplay}</span></div><div class="flex items-start text-gray-500"><svg class="w-5 h-5 mr-3 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg><div class="whitespace-pre-wrap text-sm leading-relaxed" data-index="${index}">${item.activity || 'No activities planned.'}</div></div></div><div class="mt-5 pt-5 border-t border-gray-100">${weatherHTML}</div></div>`;
+                    itineraryList.appendChild(itemElement);
+                }
+                updateMap();
+                updateCountdown();
+            }
+
+            function updateMap() {
+                mapLayers.forEach(layer => map.removeLayer(layer)); mapLayers = [];
+                const allLatLngs = []; const dayColors = ['#E63946', '#457B9D', '#F77F00', '#2A9D8F', '#6A4C93', '#006D77', '#E76F51'];
+                if (homeCoords) { const homeIcon = createCustomIcon(null, true); const homeMarker = L.marker([homeCoords.lat, homeCoords.lon], { icon: homeIcon }).addTo(map); homeMarker.bindPopup('<b class="font-display">Your Home</b>'); mapLayers.push(homeMarker); allLatLngs.push([homeCoords.lat, homeCoords.lon]); }
+                itineraryItems.forEach(item => {
+                    if (item.placesByDay) {
+                        item.placesByDay.forEach((dayOfPlaces, dayIndex) => {
+                            const color = dayColors[dayIndex % dayColors.length]; const polylinePoints = [];
+                            dayOfPlaces.forEach(place => {
+                                const icon = createCustomIcon(color); const marker = L.marker([place.coords.lat, place.coords.lon], { icon }).addTo(map);
+                                marker.bindPopup(`<b class="font-display">Day ${dayIndex + 1}: ${place.name}</b>`);
+                                mapLayers.push(marker); allLatLngs.push([place.coords.lat, place.coords.lon]); polylinePoints.push([place.coords.lat, place.coords.lon]);
+                            });
+                            if (polylinePoints.length > 1) { const polyline = L.polyline(polylinePoints, { color: color, weight: 3, opacity: 0.7 }).addTo(map); mapLayers.push(polyline); }
+                        });
+                    } else { const icon = createCustomIcon('#1D3557'); const marker = L.marker([item.coords.lat, item.coords.lon], { icon }).addTo(map); marker.bindPopup(`<b class="font-display text-lg">${item.destination}</b>`); mapLayers.push(marker); allLatLngs.push([item.coords.lat, item.coords.lon]); }
+                });
+                if (homeCoords && itineraryItems.length > 0) { const firstDestCoords = itineraryItems[0].placesByDay && itineraryItems[0].placesByDay.length > 0 ? itineraryItems[0].placesByDay[0][0].coords : itineraryItems[0].coords; const journeyLine = L.polyline([[homeCoords.lat, homeCoords.lon], [firstDestCoords.lat, firstDestCoords.lon]], { color: '#34495E', dashArray: '10, 5', weight: 2 }).addTo(map); mapLayers.push(journeyLine); }
+                if (allLatLngs.length > 0) { map.fitBounds(allLatLngs, { padding: [50, 50] }); } else { map.setView([20, 0], 2); }
+            }
+            
+            function updateCountdown() {
+                if(window.countdownInterval) clearInterval(window.countdownInterval);
+                if (itineraryItems.length === 0) return;
+                const firstDate = new Date(itineraryItems[0].startDate + 'T00:00:00');
+                countdownContainer.classList.remove('hidden');
+                window.countdownInterval = setInterval(() => {
+                    const diff = firstDate - new Date();
+                    if (diff <= 0) { countdownTimer.innerHTML = "Your adventure has begun!"; clearInterval(window.countdownInterval); return; }
+                    const d = Math.floor(diff / (1000 * 60 * 60 * 24)); const h = Math.floor((diff / (1000 * 60 * 60)) % 24); const m = Math.floor((diff / 1000 / 60) % 60); const s = Math.floor((diff / 1000) % 60);
+                    countdownTimer.innerHTML = `${d}d ${h}h ${m}m ${s}s`;
+                }, 1000);
+            }
+
+            // MODIFIED: This function now returns the full location object for validation
+            async function geocodeDestination(destination) {
+                try {
+                    const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(destination)}`);
+                    if (!response.ok) return null;
+                    const data = await response.json();
+                    return data && data.length > 0 ? data[0] : null; // Return the whole object
+                } catch (error) {
+                    console.error('Error geocoding:', error);
+                    return null;
+                }
+            }
+            
+            function calculateDistance(coords1, coords2) { if (!coords1 || !coords2) return 0; const R = 6371; const dLat = (coords2.lat - coords1.lat) * Math.PI / 180; const dLon = (coords2.lon - coords1.lon) * Math.PI / 180; const a = 0.5 - Math.cos(dLat) / 2 + Math.cos(coords1.lat * Math.PI / 180) * Math.cos(coords2.lat * Math.PI / 180) * (1 - Math.cos(dLon)) / 2; return R * 2 * Math.asin(Math.sqrt(a)); }
+
+            function getCountryTopCities(destination) {
+                const lowerCaseDest = destination.toLowerCase().trim();
+                const countryLists = {"afghanistan": ["Kabul", "Herat", "Mazar-i-Sharif"], "albania": ["Tirana", "Sarandë", "Berat"], "algeria": ["Algiers", "Oran", "Constantine"], "andorra": ["Andorra la Vella"], "angola": ["Luanda"], "antigua and barbuda": ["St. John's"], "argentina": ["Buenos Aires", "Bariloche", "Ushuaia"], "armenia": ["Yerevan"], "australia": ["Sydney", "Melbourne", "Cairns"], "austria": ["Vienna", "Salzburg", "Innsbruck"], "azerbaijan": ["Baku"], "bahamas": ["Nassau"], "bahrain": ["Manama"], "bangladesh": ["Dhaka", "Chittagong"], "barbados": ["Bridgetown"], "belarus": ["Minsk"], "belgium": ["Brussels", "Bruges", "Ghent"], "belize": ["Belize City", "San Ignacio"], "benin": ["Cotonou"], "bhutan": ["Thimphu", "Paro"], "bolivia": ["La Paz", "Sucre", "Salar de Uyuni"], "bosnia and herzegovina": ["Sarajevo", "Mostar"], "botswana": ["Gaborone", "Maun"], "brazil": ["Rio de Janeiro", "São Paulo", "Salvador"], "brunei": ["Bandar Seri Begawan"], "bulgaria": ["Sofia", "Plovdiv"], "burkina faso": ["Ouagadougou"], "burundi": ["Bujumbura"], "cabo verde": ["Praia", "Sal"], "cambodia": ["Siem Reap", "Phnom Penh", "Sihanoukville"], "cameroon": ["Yaoundé", "Douala"], "canada": ["Vancouver", "Toronto", "Montreal"], "central african republic": ["Bangui"], "chad": ["N'Djamena"], "chile": ["Santiago", "Valparaíso", "Torres del Paine"], "china": ["Beijing", "Shanghai", "Xi'an"], "colombia": ["Bogotá", "Medellín", "Cartagena"], "comoros": ["Moroni"], "congo": ["Brazzaville"], "costa rica": ["San José", "La Fortuna", "Manuel Antonio"], "croatia": ["Dubrovnik", "Split", "Zagreb"], "cuba": ["Havana", "Trinidad", "Varadero"], "cyprus": ["Paphos", "Limassol"], "czech republic": ["Prague", "Český Krumlov"], "democratic republic of the congo": ["Kinshasa"], "denmark": ["Copenhagen"], "djibouti": ["Djibouti City"], "dominica": ["Roseau"], "dominican republic": ["Santo Domingo", "Punta Cana"], "ecuador": ["Quito", "Galápagos Islands", "Guayaquil"], "egypt": ["Cairo", "Luxor", "Aswan"], "el salvador": ["San Salvador"], "equatorial guinea": ["Malabo"], "eritrea": ["Asmara"], "estonia": ["Tallinn"], "eswatini": ["Mbabane"], "ethiopia": ["Addis Ababa", "Lalibela"], "fiji": ["Nadi", "Suva"], "finland": ["Helsinki", "Rovaniemi"], "france": ["Paris", "Nice", "Lyon"], "gabon": ["Libreville"], "gambia": ["Banjul"], "georgia": ["Tbilisi"], "germany": ["Berlin", "Munich", "Hamburg"], "ghana": ["Accra"], "greece": ["Athens", "Santorini", "Mykonos"], "grenada": ["St. George's"], "guatemala": ["Antigua", "Guatemala City"], "guinea": ["Conakry"], "guinea-bissau": ["Bissau"], "guyana": ["Georgetown"], "haiti": ["Port-au-Prince"], "honduras": ["Tegucigalpa", "Roatán"], "hungary": ["Budapest"], "iceland": ["Reykjavik"], "india": ["Delhi", "Mumbai", "Jaipur", "Agra", "Varanasi", "Goa"], "indonesia": ["Bali", "Jakarta", "Yogyakarta"], "iran": ["Tehran", "Isfahan", "Shiraz"], "iraq": ["Baghdad", "Erbil"], "ireland": ["Dublin", "Galway"], "israel": ["Jerusalem", "Tel Aviv"], "italy": ["Rome", "Florence", "Venice"], "jamaica": ["Kingston", "Montego Bay"], "japan": ["Tokyo", "Kyoto", "Osaka"], "jordan": ["Amman", "Petra"], "kazakhstan": ["Almaty", "Nur-Sultan"], "kenya": ["Nairobi", "Mombasa", "Maasai Mara"], "kiribati": ["Tarawa"], "kuwait": ["Kuwait City"], "kyrgyzstan": ["Bishkek"], "laos": ["Luang Prabang", "Vientiane"], "latvia": ["Riga"], "lebanon": ["Beirut"], "lesotho": ["Maseru"], "liberia": ["Monrovia"], "libya": ["Tripoli"], "liechtenstein": ["Vaduz"], "lithuania": ["Vilnius"], "luxembourg": ["Luxembourg City"], "madagascar": ["Antananarivo"], "malawi": ["Lilongwe"], "malaysia": ["Kuala Lumpur", "Penang"], "maldives": ["Malé"], "mali": ["Bamako"], "malta": ["Valletta"], "marshall islands": ["Majuro"], "mauritania": ["Nouakchott"], "mauritius": ["Port Louis"], "mexico": ["Mexico City", "Cancún"], "micronesia": ["Palikir"], "moldova": ["Chisinau"], "monaco": ["Monaco"], "mongolia": ["Ulaanbaatar"], "montenegro": ["Kotor", "Budva"], "morocco": ["Marrakech", "Fes"], "mozambique": ["Maputo"], "myanmar": ["Yangon", "Bagan"], "namibia": ["Windhoek"], "nauru": ["Yaren"], "nepal": ["Kathmandu", "Pokhara"], "netherlands": ["Amsterdam", "Rotterdam"], "new zealand": ["Auckland", "Queenstown"], "nicaragua": ["Managua", "Granada"], "niger": ["Niamey"], "nigeria": ["Lagos", "Abuja"], "north korea": ["Pyongyang"], "north macedonia": ["Skopje"], "norway": ["Oslo", "Bergen"], "oman": ["Muscat"], "pakistan": ["Lahore", "Karachi"], "panama": ["Panama City"], "papua new guinea": ["Port Moresby"], "paraguay": ["Asunción"], "peru": ["Lima", "Cusco"], "philippines": ["Manila", "Palawan"], "poland": ["Krakow", "Warsaw"], "portugal": ["Lisbon", "Porto"], "palestine": ["Ramallah", "Bethlehem"], "qatar": ["Doha"], "romania": ["Bucharest"], "russia": ["Moscow", "Saint Petersburg"], "rwanda": ["Kigali"], "saint kitts and nevis": ["Basseterre"], "saint lucia": ["Castries"], "saint vincent and the grenadines": ["Kingstown"], "samoa": ["Apia"], "san marino": ["San Marino"], "são tomé and príncipe": ["São Tomé"], "saudi arabia": ["Riyadh", "Jeddah"], "senegal": ["Dakar"], "serbia": ["Belgrade"], "seychelles": ["Victoria"], "sierra leone": ["Freetown"], "singapore": ["Singapore"], "slovakia": ["Bratislava"], "slovenia": ["Ljubljana"], "solomon islands": ["Honiara"], "somalia": ["Mogadishu"], "south africa": ["Cape Town", "Johannesburg"], "south korea": ["Seoul", "Busan"], "south sudan": ["Juba"], "spain": ["Barcelona", "Madrid"], "sri lanka": ["Colombo", "Kandy"], "sudan": ["Khartoum"], "suriname": ["Paramaribo"], "sweden": ["Stockholm"], "switzerland": ["Zurich", "Geneva"], "syria": ["Damascus"], "taiwan": ["Taipei"], "tajikistan": ["Dushanbe"], "tanzania": ["Zanzibar", "Arusha"], "thailand": ["Bangkok", "Phuket"], "timor-leste": ["Dili"], "togo": ["Lomé"], "tonga": ["Nukuʻalofa"], "trinidad and tobago": ["Port of Spain"], "tunisia": ["Tunis"], "turkmenistan": ["Ashgabat"], "tuvalu": ["Funafuti"], "uganda": ["Kampala"], "ukraine": ["Kyiv", "Lviv"], "united arab emirates": ["Dubai", "Abu Dhabi"], "united kingdom": ["London", "Edinburgh"], "uruguay": ["Montevideo", "Punta del Este"], "uzbekistan": ["Tashkent", "Samarkand"], "vanuatu": ["Port Vila"], "vatican city": ["Vatican City"], "venezuela": ["Caracas"], "vietnam": ["Hanoi", "Ho Chi Minh City"], "yemen": ["Sana'a"], "zambia": ["Lusaka"], "zimbabwe": ["Harare", "Victoria Falls"]};
+                if (countryLists[lowerCaseDest]) return countryLists[lowerCaseDest];
+                for (const country in countryLists) if (lowerCaseDest.includes(country)) return countryLists[country];
+                return null;
+            }
+            
+            async function fetchOpenTripMapSuggestions(coords) {
+                const apiKey = "5ae2e3f221c38a28845f05b6ff721d8ed90c854b94597881e7661118";
+                const radius = 15000; let places = [];
+                const attractionsUrl = `https://api.opentripmap.com/0.1/en/places/radius?radius=${radius}&lon=${coords.lon}&lat=${coords.lat}&rate=3&limit=20&apikey=${apiKey}`;
+                try { const response = await fetch(attractionsUrl); if (response.ok) { const data = await response.json(); places = data.features; } } catch (error) { console.error('Error fetching attractions:', error); }
+                if (places.length === 0) { const foodAndMarketsUrl = `https://api.opentripmap.com/0.1/en/places/radius?radius=${radius}&lon=${coords.lon}&lat=${coords.lat}&kinds=foods,markets&limit=20&apikey=${apiKey}`; try { const response = await fetch(foodAndMarketsUrl); if (response.ok) { const data = await response.json(); places = data.features; } } catch (error) { console.error('Error fetching food and markets:', error); } }
+                return places.filter(place => place.properties && place.properties.name).map(place => ({ name: place.properties.name, coords: { lat: place.geometry.coordinates[1], lon: place.geometry.coordinates[0] } }));
+            }
+
+            // MODIFIED: This function now accepts pre-loaded coordinates to avoid fetching them again
+            async function addItineraryItem(destination, startDate, endDate, activity, preloadedCoords) {
+                const coords = preloadedCoords;
+                let itemData = { destination, startDate, endDate, activity, coords, placesByDay: null };
+                if (!activity) {
+                    const topCities = getCountryTopCities(destination);
+                    if (topCities) {
+                        const cityButtonsHTML = topCities.map(city => `<button type="button" class="city-suggestion-btn">${city}</button>`).join('');
+                        const customCityFormHTML = `<form class="mt-4 flex gap-2 items-center" data-country-form><input type="text" class="input-styled !py-2 text-sm flex-grow" placeholder="Or enter another city..." required><button type="submit" class="bg-pink-500 text-white font-semibold py-2 px-3 rounded-lg hover:bg-pink-600 transition-all text-sm shadow-sm">Plan</button></form>`;
+                        itemData.activity = `<strong class="font-semibold text-gray-700">Top destinations in ${destination}:</strong><div class="flex flex-wrap gap-2 mt-2">${cityButtonsHTML}</div><p class="text-xs mt-2 text-gray-400">Click a suggested city, or enter your own below.</p>${customCityFormHTML}`;
+                    } else {
+                        let allPlans = await fetchOpenTripMapSuggestions(coords);
+                        if (allPlans.length > 0) {
+                            const uniquePlans = [];
+                            allPlans.forEach(plan => { const currentNameLower = plan.name.toLowerCase(); const existingIndex = uniquePlans.findIndex(uniquePlan => { const uniqueNameLower = uniquePlan.name.toLowerCase(); return uniqueNameLower.includes(currentNameLower) || currentNameLower.includes(uniqueNameLower); }); if (existingIndex === -1) { uniquePlans.push(plan); } else { if (plan.name.length > uniquePlans[existingIndex].name.length) { uniquePlans[existingIndex] = plan; } } });
+                            allPlans = uniquePlans.sort(() => 0.5 - Math.random());
+                            itemData.placesByDay = [];
+                            const startDateObj = new Date(startDate + 'T00:00:00');
+                            const tripDurationDays = Math.max(1, Math.round((new Date(endDate) - startDateObj) / (1000 * 60 * 60 * 24)) + 1);
+                            let generatedActivityLines = []; let planIndex = 0;
+                            for (let i = 0; i < tripDurationDays; i++) {
+                                const dayStartDate = new Date(startDateObj); dayStartDate.setDate(dayStartDate.getDate() + i);
+                                if (planIndex >= allPlans.length) {
+                                    const remainingDays = tripDurationDays - i; let dayHeader; const dateOptions = { weekday: 'short', month: 'short', day: 'numeric' };
+                                    if (remainingDays > 1) { const finalEndDate = new Date(endDate + 'T00:00:00'); dayHeader = `<strong>Day ${i + 1} - ${tripDurationDays} (${dayStartDate.toLocaleDateString('en-US', dateOptions)} - ${finalEndDate.toLocaleDateString('en-US', dateOptions)}):</strong>`; } else { dayHeader = `<strong>Day ${i + 1} (${dayStartDate.toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric' })}):</strong>`; }
+                                    generatedActivityLines.push(dayHeader);
+                                    let suggestionText = `<li>No more specific tourist spots available. This is a great time to explore <strong>${destination}</strong> at your own pace!</li>`;
+                                    const allNamesString = (destination.toLowerCase() + allPlans.map(p => p.name).join(' ')).toLowerCase();
+                                    if (allNamesString.includes('beach') || allNamesString.includes('sea') || allNamesString.includes('coast')) { suggestionText += '<li>Consider visiting a local beach or exploring the coastline.</li>'; }
+                                    if (allNamesString.includes('mountain') || allNamesString.includes('peak') || allNamesString.includes('hills')) { suggestionText += '<li>You might enjoy a hike in the nearby mountains or hills.</li>'; }
+                                    suggestionText += '<li>Visit a local marketplace to experience the daily culture.</li>';
+                                    generatedActivityLines.push(`<ul>${suggestionText}</ul>`);
+                                    break;
+                                } else {
+                                    generatedActivityLines.push(`<strong>Day ${i + 1} (${dayStartDate.toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric' })}):</strong>`);
+                                    const endIndex = Math.min(planIndex + 3, allPlans.length);
+                                    const plansForThisDay = allPlans.slice(planIndex, endIndex);
+                                    itemData.placesByDay.push(plansForThisDay);
+                                    planIndex = endIndex;
+                                    const dayListItems = plansForThisDay.map((place, placeIndex, arr) => {
+                                        let distanceText = '';
+                                        if (placeIndex > 0) { const prevPlace = arr[placeIndex - 1]; const distance = calculateDistance(prevPlace.coords, place.coords); distanceText = ` <span class="text-xs text-cyan-600">(${distance.toFixed(1)} km)</span>`; }
+                                        const mapsLink = `https://www.google.com/maps/search/?api=1&query=${place.coords.lat},${place.coords.lon}`;
+                                        return `<li class="flex justify-between items-center py-1"><span>- ${place.name}${distanceText}</span><a href="${mapsLink}" target="_blank" class="text-xs bg-blue-50 text-blue-600 font-semibold py-1 px-2.5 rounded-full hover:bg-blue-100 transition-all flex items-center space-x-1"><span>Navigate</span><svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16"><path d="M8 16s6-5.686 6-10A6 6 0 0 0 2 6c0 4.314 6 10 6 10zm0-7a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg></a></li>`;
+                                    }).join('');
+                                    generatedActivityLines.push(`<ul>${dayListItems}</ul>`);
+                                }
+                            }
+                            itemData.activity = generatedActivityLines.join('<br>');
+                        } else { itemData.activity = "Could not find automatic suggestions for this place. Feel free to add your own notes!"; }
+                    }
+                }
+                itineraryItems.push(itemData);
+                renderItinerary();
+                itineraryForm.reset();
+                itineraryList.scrollIntoView({ behavior: 'smooth' });
+            }
+
+            // MODIFIED: This is the main logic change for validation
+            itineraryForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const homeCountry = document.getElementById('home-country').value.trim();
+                const destination = document.getElementById('destination').value.trim();
+                const startDate = document.getElementById('start-date').value;
+                const endDate = document.getElementById('end-date').value;
+                const activity = document.getElementById('activity').value.trim();
+                if (!destination || !startDate || !endDate || !homeCountry) { showErrorMessage("Home country, destination and dates are required."); return; }
+                if (new Date(startDate) > new Date(endDate)) { showErrorMessage("End date must be after the start date."); return; }
+                if (new Date(startDate) < new Date().setHours(0,0,0,0)) { showErrorMessage("Please select a future start date."); return; }
+
+                // --- NEW VALIDATION LOGIC ---
+                const locationData = await geocodeDestination(destination);
+
+                if (!locationData) {
+                    showErrorMessage(`Could not find a location named "${destination}". Please check the spelling.`);
+                    return;
+                }
+
+                // Define what types of places are acceptable for planning a trip
+                const acceptableTypes = ['country', 'state', 'city', 'administrative', 'region', 'town', 'island', 'archipelago'];
+                const minImportance = 0.4; // Importance score is 0-1, filter out very obscure places
+
+                if (!acceptableTypes.includes(locationData.type) && locationData.importance < minImportance) {
+                    showErrorMessage(`"${destination}" seems to be a minor location. Please enter a major city, region, or country.`);
+                    return;
+                }
+                // --- END OF NEW LOGIC ---
+                
+                const homeLocationData = await geocodeDestination(homeCountry);
+                if (homeLocationData) {
+                    homeCoords = { lat: parseFloat(homeLocationData.lat), lon: parseFloat(homeLocationData.lon) };
+                }
+
+                generatePackingList(homeCountry, destination);
+                
+                const validatedCoords = { lat: parseFloat(locationData.lat), lon: parseFloat(locationData.lon) };
+                addItineraryItem(destination, startDate, endDate, activity, validatedCoords);
+            });
+
+            itineraryList.addEventListener('click', async (e) => {
+                const targetElement = e.target.closest('.remove-btn, .city-suggestion-btn');
+                if (!targetElement) return;
+                const parentActivityDiv = targetElement.closest('[data-index]');
+                const index = parentActivityDiv.dataset.index;
+                const originalItem = itineraryItems[parseInt(index, 10)];
+                if (!originalItem) return;
+
+                if (targetElement.classList.contains('remove-btn')) { 
+                    itineraryItems.splice(index, 1); 
+                    renderItinerary(); 
+                } else if (targetElement.classList.contains('city-suggestion-btn')) {
+                    const newCity = targetElement.textContent;
+                    const newCityData = await geocodeDestination(newCity);
+                    if (newCityData) {
+                       const newCoords = { lat: parseFloat(newCityData.lat), lon: parseFloat(newCityData.lon) };
+                        itineraryItems.splice(index, 1); 
+                        await addItineraryItem(newCity, originalItem.startDate, originalItem.endDate, '', newCoords);
+                    } else {
+                        showErrorMessage(`Could not find details for ${newCity}.`);
+                    }
+                }
+            });
+
+            itineraryList.addEventListener('submit', async (e) => {
+                if (e.target.hasAttribute('data-country-form')) {
+                    e.preventDefault();
+                    const parentActivityDiv = e.target.closest('[data-index]');
+                    const index = parentActivityDiv.dataset.index;
+                    const originalItem = itineraryItems[parseInt(index, 10)];
+                    if (!originalItem) return;
+                    const newCityInput = e.target.querySelector('input');
+                    const newCity = newCityInput.value.trim();
+                    if (newCity) { 
+                        const newCityData = await geocodeDestination(newCity);
+                        if (newCityData) {
+                            const newCoords = { lat: parseFloat(newCityData.lat), lon: parseFloat(newCityData.lon) };
+                            itineraryItems.splice(index, 1); 
+                            await addItineraryItem(newCity, originalItem.startDate, originalItem.endDate, '', newCoords); 
+                        } else {
+                             showErrorMessage(`Could not find details for ${newCity}.`);
+                        }
+                    }
+                }
+            });
+            
+            function updateBudget() { const totalBudget = parseFloat(totalBudgetInput.value) || 0; const spent = expenses.reduce((sum, exp) => sum + exp.amount, 0); const remaining = totalBudget - spent; amountSpentEl.textContent = `$${spent.toFixed(2)}`; amountRemainingEl.textContent = `$${remaining.toFixed(2)}`; }
+            function renderExpenses() { expenseListEl.innerHTML = ''; expenses.forEach((exp) => { const li = document.createElement('div'); li.className = 'flex justify-between items-center text-sm p-2 bg-gray-50 rounded-lg'; li.innerHTML = `<span>${exp.name}</span><span>$${exp.amount.toFixed(2)}</span>`; expenseListEl.appendChild(li); }); }
+            totalBudgetInput.addEventListener('input', updateBudget);
+            expenseForm.addEventListener('submit', (e) => { e.preventDefault(); const name = document.getElementById('expense-name').value; const amount = parseFloat(document.getElementById('expense-amount').value); if (name && amount > 0) { expenses.push({ name, amount }); renderExpenses(); updateBudget(); expenseForm.reset(); } });
+            
+            function generatePackingList(home, dest) {
+                const warmCountries = ['india', 'brazil', 'egypt', 'thailand', 'australia']; const coldCountries = ['canada', 'russia', 'norway', 'sweden', 'finland', 'france', 'uk', 'united kingdom'];
+                const homeClimate = warmCountries.find(c => home.toLowerCase().includes(c)) ? 'warm' : coldCountries.find(c => home.toLowerCase().includes(c)) ? 'cold' : 'mixed';
+                const destClimate = warmCountries.find(c => dest.toLowerCase().includes(c)) ? 'warm' : coldCountries.find(c => dest.toLowerCase().includes(c)) ? 'cold' : 'mixed';
+                let baseList = [{ name: 'Passport / ID', checked: false, category: 'Essentials' }, { name: 'Tickets / Boarding Pass', checked: false, category: 'Essentials' }, { name: 'Phone & Charger', checked: false, category: 'Essentials' }, { name: 'Toothbrush & Toothpaste', checked: false, category: 'Toiletries' }, { name: 'Shampoo & Soap', checked: false, category: 'Toiletries' }, ];
+                if (destClimate === 'warm' || (destClimate === 'mixed' && homeClimate === 'cold')) { baseList.push({ name: 'T-shirts & Shorts', checked: false, category: 'Clothing' }); baseList.push({ name: 'Swimwear', checked: false, category: 'Clothing' }); baseList.push({ name: 'Sunscreen', checked: false, category: 'Toiletries' }); }
+                if (destClimate === 'cold' || (destClimate === 'mixed' && homeClimate === 'warm')) { baseList.push({ name: 'Jacket / Coat', checked: false, category: 'Clothing' }); baseList.push({ name: 'Sweaters', checked: false, category: 'Clothing' }); baseList.push({ name: 'Gloves & Scarf', checked: false, category: 'Clothing' }); }
+                packingList = baseList; renderPackingList();
+            }
+            function renderPackingList() {
+                packingListEl.innerHTML = ''; const categories = [...new Set(packingList.map(item => item.category))];
+                categories.forEach(category => {
+                    const categoryDiv = document.createElement('div'); const categoryTitle = document.createElement('h4'); categoryTitle.className = 'font-semibold text-gray-600 mt-2'; categoryTitle.textContent = category; categoryDiv.appendChild(categoryTitle);
+                    packingList.filter(item => item.category === category).forEach((item) => {
+                        const itemDiv = document.createElement('div'); itemDiv.className = 'flex items-center packing-item'; const checkboxId = `item-${item.name.replace(/\s+/g, '-')}`;
+                        itemDiv.innerHTML = `<input type="checkbox" id="${checkboxId}" ${item.checked ? 'checked' : ''} class="h-4 w-4 rounded border-gray-300 text-pink-500 focus:ring-pink-400"><label for="${checkboxId}" class="ml-3 block text-sm text-gray-700">${item.name}</label>`;
+                        itemDiv.querySelector('input').addEventListener('change', (e) => { const foundItem = packingList.find(i => i.name === item.name); if(foundItem) foundItem.checked = e.target.checked; });
+                        categoryDiv.appendChild(itemDiv);
+                    });
+                    packingListEl.appendChild(categoryDiv);
+                });
+            }
+            packingForm.addEventListener('submit', (e) => { e.preventDefault(); const name = document.getElementById('packing-item-name').value; if (name) { packingList.push({ name, checked: false, category: 'Custom' }); renderPackingList(); packingForm.reset(); } });
+
+            printBtn.addEventListener('click', () => window.print());
+            clearBtn.addEventListener('click', () => {
+                if (confirm('Are you sure you want to clear the entire plan? This will remove all trips, budget info, and packing items.')) {
+                    itineraryItems = []; expenses = []; packingList = []; homeCoords = null;
+                    itineraryForm.reset(); totalBudgetInput.value = '';
+                    renderItinerary(); renderExpenses(); updateBudget(); renderPackingList();
+                }
+            });
+
+            initMap();
+            updateBudget();
+        });
+    </script>
+</body>
+</html>
